@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swimmer</title>
+<meta name="claude:search" content="Swimmer is a 3D swimming race in the giant pool of a huge resort hotel. Tap to stroke and race three computer swimmers over two lengths.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#7fc4ee;font-family:system-ui,sans-serif;color:#fff}
+main{position:relative;height:100%;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#hud,#msg{position:absolute;left:12px;right:12px;text-align:center;text-shadow:0 2px 4px #000}
+#hud{top:10px;font-weight:700}#msg{top:22%;font-size:1.5rem;font-weight:800;white-space:pre-line}
+button{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:220px;padding:18px;border:3px solid #fff;border-radius:14px;background:#e8760c;color:#fff;font:800 1.4rem system-ui;touch-action:none}
+#msg{top:14%;font-size:1.3rem}
+button{bottom:24px}
+#rot{left:12px;right:auto;bottom:24px;transform:none;width:auto;padding:10px 14px;font-size:.9rem;background:#14343f}
+@media (orientation:portrait){main.wide{position:fixed;top:0;left:100vw;width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}
+main.wide #go{left:auto;right:24px;transform:none}}
+@media (orientation:landscape){#rot{display:none}}
+#msg{font-size:1.8rem;font-weight:900;letter-spacing:1px;-webkit-text-stroke:1px #06202c}
+#hud{font-size:1.15rem;font-weight:900}
+#set,#go2{position:absolute}
+#set{left:auto;right:12px;top:40px;bottom:auto;transform:none;width:auto;padding:8px 14px;font-size:.95rem;background:#14343f;z-index:2}
+#go2{left:120px;right:auto;transform:none;width:150px;display:none}
+main.wide #go2,#go2{bottom:24px}
+#panel{position:absolute;inset:0;margin:auto;width:min(300px,86%);height:max-content;max-height:92%;overflow:auto;background:#0d2733;border:3px solid #fff;border-radius:14px;padding:14px;z-index:3}
+#panel[hidden]{display:none}
+#panel label{display:flex;justify-content:space-between;align-items:center;margin:8px 0;font-weight:700}
+#panel select{font-size:1rem;padding:6px}
+#panel button{position:static;transform:none;width:100%;padding:10px;font-size:1rem}
+main.left #go{left:24px;right:auto;transform:none}main.left #go2{left:auto;right:24px}main.left #rot{left:auto;right:240px}
+</style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d2733"></head><body><main class="wide">
+<div id="hud" aria-live="polite"></div><div id="msg">SWIMMER
+4-person race · 2 lengths</div>
+<button id="go">Start race</button><button id="rot">Rotate screen</button><button id="go2">Right arm</button><button id="set">Settings</button>
+<div id="panel" hidden>
+<label>Level<select id="lvl"><option value="0.85">Easy</option><option value="1" selected>Medium</option><option value="1.18">Hard</option></select></label>
+<label>Controls<select id="ctl"><option value="one">One button</option><option value="two">Left and right arms</option><option value="any">Tap anywhere</option></select></label>
+<label>Button side<select id="side"><option value="right">Right</option><option value="left">Left</option></select></label>
+<label>Sound<select id="snd"><option value="on">On</option><option value="off">Off</option></select></label>
+<button id="close">Done</button></div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),main=document.querySelector('main');
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;main.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x8ccbf0);S.fog=new THREE.Fog(0x8ccbf0,200,450);
+const C=new THREE.PerspectiveCamera(60,1,.1,500);
+S.add(new THREE.HemisphereLight(0xdff2ff,0x66774a,.75));
+const sun=new THREE.DirectionalLight(0xfff0d0,.8);sun.position.set(40,60,20);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,far:160});S.add(sun);
+const mats={},mat=(c,o)=>mats[c+''+o]||(mats[c+''+o]=new THREE.MeshStandardMaterial({color:c,roughness:.7,...(o?{transparent:true,opacity:o}:{})}));
+function mesh(g,c,x,y,z,p=S,o){const m=new THREE.Mesh(g,mat(c,o));m.position.set(x,y,z);m.castShadow=m.receiveShadow=!o;p.add(m);return m}
+const box=(w,h,d,c,x,y,z,p,o)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,p,o);
+const ball=(r,c,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,18,14),c,x,y,z,p);
+const cyl=(a,b,h,c,x,y,z,p)=>mesh(new THREE.CylinderGeometry(a,b,h,10),c,x,y,z,p);
+// ground and deck, leaving a hole for the pool (24 x 60)
+for(const [w,d,x,z] of[[138,300,-81,0],[138,300,81,0],[24,120,0,-90],[24,120,0,90]])box(w,1,d,0x5f8a3a,x,-.6,z);
+for(const [w,d,x,z] of[[14,76,-19,0],[14,76,19,0],[24,8,0,-34],[24,8,0,34]])box(w,1,d,0xd8c8a8,x,-.4,z);
+box(24,1,60,0x0b6f96,0,-3,0);
+for(const s of[-1,1]){box(.4,3,60,0x2aa6c4,s*12,-1.5,0);box(24,3,.4,0x2aa6c4,0,-1.5,s*30);box(1,.4,62,0xffffff,s*12.4,.2,0);box(26,.4,1,0xffffff,0,.2,s*30.4)}
+for(const x of[-6,0,6]){for(let z=-29;z<30;z+=2)ball(.22,z%4?0xe63b2e:0xffffff,x,.05,z)}
+for(const x of[-9,-3,3,9])box(.5,.05,56,0x08405c,x,-2.45,0);
+const water=new THREE.Mesh(new THREE.PlaneGeometry(24,60,48,120).rotateX(-Math.PI/2),new THREE.MeshPhongMaterial({color:0x28b4dc,specular:0xffffff,shininess:90,transparent:true,opacity:.55}));water.position.y=-.1;S.add(water);
+function ripple(t){const p=water.geometry.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,Math.sin(x*1.3+t*2)*.07+Math.sin(z*.9-t*2.6)*.07)}p.needsUpdate=true;water.geometry.computeVertexNormals()}
+// hotel: three wings, windows and balconies on every floor
+function wing(x,z,len,rot){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rot;S.add(g);
+ box(len,30,12,0xeadfc8,0,15,0,g);box(len+2,1.5,14,0xa8432a,0,30.7,0,g);box(len+1,4,13,0x8a6a4c,0,2,0,g);
+ for(let f=0;f<6;f++){const y=6+f*4.2;box(len,.3,1.4,0xffffff,0,y-1.4,6.6,g);box(len,.12,.12,0x333c44,0,y-.4,7.2,g);
+  for(let i=-len/2+3;i<len/2-1;i+=4.5)box(2.6,2.6,.2,0x2d5873,i,y,6.05,g)}}
+wing(0,-52,70,0);wing(-33,-5,82,Math.PI/2);
+box(18,44,14,0xf3ead6,0,22,-54);box(20,2,16,0xa8432a,0,45,-54);box(12,2.5,.4,0xe8760c,0,40,-46.8);
+for(let z=-30;z<=36;z+=11)for(const s of[-1,1]){const x=s*23;cyl(.25,.45,7,0x8a6436,x,3.5,z);for(let i=0;i<6;i++){const l=box(3.4,.12,.9,0x2f7d3a,x,7,z);l.rotation.set(0,i*1.05,-.3);l.translateX(1.6)}}
+for(let z=-22;z<=22;z+=7)for(const s of[-1,1]){box(3,.4,1.4,0xffffff,s*16,.5,z);box(.5,.9,1.4,0x1d8a99,s*17.5,.9,z);if(z%2){cyl(.08,.08,3,0x777777,s*16,1.5,z+2);mesh(new THREE.ConeGeometry(2,.8,10),0xe8760c,s*16,3.2,z+2)}}
+// swimmers
+function person(suit,skin){const g=new THREE.Group(),b=new THREE.Group();g.add(b);S.add(g);g.scale.setScalar(1.35);
+ // smooth tapered part running along z from z0 to z1
+ const seg=(p,z0,z1,r0,r1,c=skin)=>{const m=cyl(r1,r0,Math.abs(z1-z0),c,0,0,(z0+z1)/2,p);m.rotation.x=z1>z0?Math.PI/2:-Math.PI/2;ball(r0,c,0,0,z0,p);ball(r1,c,0,0,z1,p);return m};
+ const joint=(p,x,y,z)=>{const j=new THREE.Group();j.position.set(x,y,z);p.add(j);return j};
+ const chest=seg(b,.1,-.75,.34,.46);chest.scale.x=1.4;chest.scale.z=.72;
+ seg(b,.1,.75,.34,.36).scale.x=1.2;seg(b,.6,1.05,.38,.33,suit).scale.x=1.2;
+ seg(b,-.75,-1.05,.19,.16);
+ const head=joint(b,0,.08,-1.42);ball(.34,skin,0,0,0,head).scale.set(.9,.95,1.12);
+ ball(.355,suit,0,.07,.04,head).scale.set(.92,.9,1.1);
+ for(const s of[-1,1])ball(.085,0x14202b,s*.14,.03,-.33,head).scale.z=.5;
+ ball(.06,skin,0,-.07,-.38,head);
+ g.head=head;g.body=b;
+ g.arms=[-1,1].map(s=>{const sh=joint(b,s*.62,0,-.68);ball(.23,skin,0,0,0,sh);seg(sh,0,.9,.19,.13);
+  const el=joint(sh,0,0,.9);seg(el,0,.8,.14,.085);ball(.14,skin,0,0,.97,el).scale.set(.8,.4,1.4);return{sh,el,s}});
+ g.legs=[-1,1].map(s=>{const hip=joint(b,s*.23,0,.9);seg(hip,0,1.05,.25,.15);
+  const kn=joint(hip,0,0,1.05);seg(kn,0,.95,.16,.09);ball(.13,skin,0,0,1.1,kn).scale.set(.8,.45,1.7);return{hip,kn,s}});
+ return g}
+function swim(m,ph,go){
+ m.body.rotation.z=go?Math.sin(ph)*.4:0;
+ // head turns to the side to breathe on every second stroke
+ const br=go?Math.max(0,Math.sin(ph)-.55)*2.6:0;m.head.rotation.z=-br;
+ m.arms.forEach(({sh,el,s},k)=>{
+  if(!go){sh.rotation.set(.15,s*(1.5+Math.sin(ph+k)*.25),0);el.rotation.set(0,-s*.5,0);return}
+  const a=((ph+k*Math.PI)%(2*Math.PI))/(2*Math.PI);
+  if(a<.55){const u=a/.55;sh.rotation.set(Math.PI-u*Math.PI*.95,0,0);el.rotation.set(-Math.sin(u*Math.PI)*1.3,0,0)}
+  else{const u=(a-.55)/.45,w=Math.sin(u*Math.PI);sh.rotation.set(.15-u*(Math.PI+.15),s*w*.9,0,'YXZ');el.rotation.set(w*1.5,-s*w*.4,0)}
+ });
+ m.legs.forEach(({hip,kn},k)=>{const f=ph*3+k*Math.PI;hip.rotation.x=Math.sin(f)*(go?.28:.12);kn.rotation.x=(Math.sin(f-1.2)+1)*(go?.22:.1)});
+}
+const who=['You','Blaze','Kira','Max'],cols=[0xf5b82e,0xe63b2e,0x8e44ad,0x27ae60],skins=[0xc68863,0x8d5a3b,0xe0a47e,0xa86f4c];
+const P=who.map((n,i)=>({n,m:person(cols[i],skins[i]),x:9-i*6}));
+const splash=Array.from({length:120},()=>({m:ball(.12,0xffffff,0,-9,0),t:0}));let si=0;
+let state='idle',clock=0,done=[];
+const opt={lvl:'1',ctl:'one',side:'right',snd:'on'};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('swim-opt')))}catch(e){}
+let paused=false,ac,lastArm='',beat=0;
+function beep(f,len=.12,v=.12){if(opt.snd!=='on')return;try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+function apply(){for(const k in opt){$(k).value=opt[k];$(k).onchange=()=>{opt[k]=$(k).value;try{localStorage.setItem('swim-opt',JSON.stringify(opt))}catch(e){}apply()}}
+ main.classList.toggle('left',opt.side==='left');$('go2').style.display=opt.ctl==='two'?'block':'none';
+ if(state!=='idle'&&state!=='end')$('go').textContent=opt.ctl==='two'?'Left arm':'Tap to swim'}
+function reset(){done=[];for(const p of P)Object.assign(p,{d:0,v:0,ph:Math.random()*6,pace:4.6+Math.random()*1.5,fin:0})}
+function stroke(arm){if(state!=='race'||paused||P[0].fin)return;if(opt.ctl==='two'&&arm){if(arm===lastArm)return;lastArm=arm}P[0].v=Math.min(8.5,P[0].v+1.1);beep(160+Math.random()*60,.08,.08)}
+$('go').onpointerdown=e=>{e.preventDefault();if(state==='race')stroke('L');else if(state!=='count'){reset();state='count';clock=3;beat=4;lastArm='';apply()}};
+$('go').onclick=e=>{if(!e.detail)$('go').onpointerdown(e)};
+$('go2').onpointerdown=e=>{e.preventDefault();stroke('R')};
+R.domElement.onpointerdown=()=>{if(opt.ctl==='any')stroke()};
+onkeydown=e=>{if(e.repeat)return;if(e.code==='Space')stroke();if(e.code==='ArrowLeft')stroke('L');if(e.code==='ArrowRight')stroke('R')};
+$('set').onclick=()=>{paused=true;$('panel').hidden=false};
+$('close').onclick=()=>{paused=false;$('panel').hidden=true};
+function size(){const w=main.clientWidth,h=main.clientHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}
+onresize=size;size();reset();apply();
+$('rot').onclick=()=>{main.classList.toggle('wide');size()};
+let last=0;const look=new THREE.Vector3();
+function loop(ms){const t=ms/1000,dt=paused?0:Math.min(.05,t-last);last=t;
+ if(state==='count'){clock-=dt;if(Math.ceil(clock)<beat){beat=Math.ceil(clock);beep(beat?600:1200,beat?.15:.5,.2)}$('msg').textContent=Math.ceil(clock)||'';if(clock<=0){state='race';clock=0;$('msg').textContent=''}}
+ else if(state==='race')clock+=dt;
+ P.forEach((p,i)=>{
+  if(state==='race'){
+   if(p.fin)p.v=0;else if(i)p.v=(p.pace+Math.sin(t*1.3+p.ph)*.8)*+opt.lvl;else p.v=Math.max(1,p.v-p.v*.45*dt);
+   p.d+=p.v*dt;if(p.d>=112&&!p.fin){p.d=112;p.fin=clock;done.push(p)}}
+  const back=p.d>56,z=back?-28+(p.d-56):28-p.d,m=p.m,go=p.v>.2;p.ph+=dt*(go?1+p.v*.6:1.5);
+  m.position.set(p.x,go?.02+Math.sin(p.ph*2)*.04:-.1,z);m.rotation.y=back?Math.PI:0;
+  swim(m,p.ph,go);
+  if(go&&Math.random()<.6){const s=splash[si++%120];s.t=.5;s.m.position.set(p.x+Math.random()*2-1,.1,z+(back?-2:2))}
+ });
+ for(const s of splash){s.t-=dt;s.m.visible=s.t>0;s.m.position.y+=(s.t-.25)*dt*5}
+ ripple(t);
+ const me=P[0].m.position;
+ // side view: fit the whole pool left to right on any screen
+ const d=Math.max(46,34/(Math.tan(Math.PI/6)*C.aspect));C.position.set(d*.62,d*.785,0);look.set(0,0,0);
+ C.lookAt(look);
+ if(state==='race'){const order=[...P].sort((a,b)=>(a.fin||999)-(b.fin||999)||b.d-a.d);
+  $('hud').textContent=`Place ${order.indexOf(P[0])+1}/4 · ${Math.round(P[0].d/1.12)}% · ${clock.toFixed(1)}s`;
+  if(P[0].fin){state='end';beep(done[0]===P[0]?900:250,.7,.2);$('msg').textContent=(done[0]===P[0]?'You win!':'Race over')+'\n'+order.map((p,i)=>`${i+1}. ${p.n}`).join('\n');$('go').textContent='Race again';P.forEach(p=>p.v=0)}}
+ R.render(S,C);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script></body></html>
